@@ -1,6 +1,6 @@
 import re
 import subprocess
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 
@@ -74,10 +74,23 @@ today = date.today()
 anchor_date = date(2026, 8, 10)
 anchor_week = 1
 
+skip_weeks = [
+    (date(2026, 11, 23), date(2026, 11, 29)),
+    (date(2026, 11, 23), date(2026, 11, 29)),  
+    (date(2026, 11, 23), date(2026, 11, 29)),
+]
+adjusted_anchor = anchor_date
+
+for start, end in skip_weeks:
+    if today > end:
+        adjusted_anchor += timedelta(days=(end - start).days + 1)
+
+week_number = anchor_week + (today - adjusted_anchor).days // 7
+
 if today < anchor_date:
     raise RuntimeError("The current date is before the project week anchor date")
 
-week_number = anchor_week + (today - anchor_date).days // 7
+week_number = anchor_week + (today - anchor_date).days // 7 - 1
 
 run_type = input("Is this a new week or a correction? [new/correction]: ").strip().lower()
 if run_type in {"new", "n"}:
