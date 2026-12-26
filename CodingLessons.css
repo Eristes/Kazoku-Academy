@@ -1,0 +1,33 @@
+:root { color-scheme: light dark; }
+
+body {
+  font: 18px/1.5 system-ui, sans-serif;
+  max-width: 44rem;
+  margin: auto;
+  padding: 1rem;
+}
+
+/* Code boxes and output */
+textarea,
+pre {
+  width: 100%;
+  box-sizing: border-box;
+  font: 16px/1.4 monospace;
+  border: 1px solid #888;
+  border-radius: 6px;
+  padding: 0.6rem;
+}
+pre {
+  white-space: pre-wrap;
+  min-height: 1.4em;
+}
+
+button,
+select {
+  font: inherit;
+  max-width: 100%;
+  padding: 0.3rem 0.8rem;
+  margin-right: 0.4rem;
+}
+
+.explanation { white-space: pre-wrap; }

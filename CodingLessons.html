@@ -1,120 +1,30 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/pyodide/v0.27.7/; worker-src blob:; connect-src https://cdn.jsdelivr.net/pyodide/v0.27.7/; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Python Adventure</title>
-<style>
-:root{color-scheme:light dark}body{font:18px/1.5 system-ui,sans-serif;max-width:44rem;margin:auto;padding:1rem}
-textarea,pre{width:100%;box-sizing:border-box;font:16px/1.4 monospace;border:1px solid #888;border-radius:6px;padding:.6rem}
-pre{white-space:pre-wrap;min-height:1.4em}button{font:inherit;padding:.3rem .9rem;margin:0 .4rem .4rem 0}
-select{font:inherit;max-width:100%;padding:.3rem}
-</style></head><body>
-<h1>Python Adventure</h1><p id="score"></p><nav><label for="menu">Pick a lesson: </label><select id="menu"></select></nav><p id="status">Getting Python ready…</p><main id="main"></main>
-<script id="w" type="text/plain">
-importScripts("https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js");
-const HARNESS = `
-import io, ast, tokenize, contextlib
-def _run(src):
-    class Out(io.StringIO):
-        def write(self, s):
-            if self.tell() > 4000: raise RuntimeError("Too much printing")
-            return super().write(s)
-    out, err = Out(), ""
-    try:
-        with contextlib.redirect_stdout(out): exec(src, {})
-    except BaseException as e: err = type(e).__name__ + ": " + str(e)
-    return out.getvalue(), err
-def _ok(t, s, o):
-    l = [x for x in o.splitlines() if x.strip()]
-    w = "".join(c for c in o.lower() if c.isalnum() or c.isspace()).split()
-    note = any(k.type == tokenize.COMMENT and k.string.strip("# ") for k in tokenize.generate_tokens(io.StringIO(s).readline))
-    nodes = list(ast.walk(ast.parse(s)))
-    calls = [n for n in nodes if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "print"]
-    names = [n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)]
-    used = [n.id for c in calls for n in ast.walk(c) if isinstance(n, ast.Name) and n.id != "print"]
-    add = any(isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add) for n in nodes)
-    if t == "1.1-0": return bool(w==["hello","world"])
-    if t == "1.1-1": return bool(len(l)>=3)
-    if t == "1.2-0": return bool(w==["ready","set","go"] and len(l)==3)
-    if t == "1.2-1": return bool(w==["run","me"])
-    if t == "1.3-0": return bool(len(l)>=1 and calls)
-    if t == "1.3-1": return bool(len(set(l))>=2)
-    if t == "1.4-0": return bool(any(len(c.args)>1 for c in calls))
-    if t == "1.4-1": return bool(w==["12"] and add)
-    if t == "1.5-0": return bool(note and len(l)>=1)
-    if t == "1.5-1": return bool(note and len(l)>=5)
-    if t == "1.6-0": return bool("pet" in names and "pet" in used and len(l)>=1)
-    if t == "1.6-1": return bool(names.count("age")>=2 and w==["11"] and "age" in used)
-    if t == "1.7-0": return bool(w==["8"] and "x" in used)
-    if t == "1.7-1": return bool(w==["dog"])
-    if t == "1.8-0": return bool({"first","last"}<=set(used) and len(w)>=2)
-    if t == "1.8-1": return bool({"apples","more","total"}<=set(names) and add and w==["7"])
-    if t == "1.9-0": return bool("name" in used and len(w)>=2)
-    if t == "1.9-1": return bool(note and len(set(names))>=2 and used and len(l)>=4)
-    if t == "3.3-0": return bool("'" in o or "\\u2019" in o)
-    if t == "3.3-1": return bool(add and len(w)>=2)
-def grade(t, s):
-    o, e = _run(s)
-    return [o, e, not e and _ok(t, s, o)]
-`;
-const ready = loadPyodide().then(p => { p.runPython(HARNESS); postMessage({ready:true}); return p; });
-onmessage = async e => {
-  const p = await ready, g = p.globals.get("grade"), r = g(e.data.id, e.data.code);
-  const [out, err, ok] = r.toJs(); r.destroy(); g.destroy();
-  postMessage({id:e.data.id, out, err, ok});
-};
-</script>
-<script>
-const L=[{"id": "1.1", "title": "Learning to Program", "intro": "Code is a list of instructions for a computer. It follows them exactly, from top to bottom. print shows words on the screen.", "guess": "print(\"Beep\")\nprint(\"Boop\")", "ans": "Beep, then Boop on the next line.", "tasks": [["Make the computer say: Hello, world!", "", "Print exactly: Hello, world!"], ["Print 3 steps for making a sandwich, one per line.", "", "Print at least 3 lines."]]}, {"id": "1.2", "title": "Working in the Terminal", "intro": "A terminal is a window where you type commands and read what the computer says back. On a computer, the command python3 game.py runs a code file. Here, the button runs your code and the box under it shows the result.", "guess": "print(\"2\")\nprint(\"1\")", "ans": "2, then 1. Lines run in order.", "tasks": [["Print Ready, Set and Go on three lines, in that order.", "", "Three lines: Ready, Set, Go."], ["Fix the bug (a mistake in code).", "print(\"Run me)", "It should say: Run me"]]}, {"id": "1.3", "title": "Print Statement", "intro": "A print statement is the word print, then brackets. Words go inside quotes.", "guess": "print(\"cat\")", "ans": "cat (the quotes do not show).", "tasks": [["Print your favorite animal.", "", "Use print with quotes."], ["Print two different things on two lines.", "", "Print 2 different lines."]]}, {"id": "1.4", "title": "Using Print", "intro": "A comma lets print show several things, with spaces between them. Python can do math too.", "guess": "print(\"Cats:\", 2 + 1)", "ans": "Cats: 3", "tasks": [["Use one print with a comma to show a word and a number.", "", "Put a comma between two things inside print."], ["Let Python add 7 and 5 and print the answer.", "", "Use + inside print, with no quotes."]]}, {"id": "1.5", "title": "Print Practice", "intro": "A line starting with # is a comment: a note for people. Python skips it. * repeats text.", "guess": "# a line\nprint(\"-\" * 5)", "ans": "----- (the comment does not show).", "tasks": [["Write a comment, then print something.", "", "You need a comment and a print."], ["Make a silly sign with at least 5 lines and a comment.", "", "Use at least 5 lines and a comment."]]}, {"id": "1.6", "title": "Variables", "intro": "A variable is a name that holds something, like a labeled box.\ncolor = \"blue\"\nprint(color)", "guess": "x = 1\nx = 2\nprint(x)", "ans": "2. The newest value replaces the old one.", "tasks": [["Make a variable called pet, then print it.", "", "Use pet = ... and then print(pet)"], ["Set age to 10, change it to 11, then print age.", "", "Give age a value twice, then print(age)."]]}, {"id": "1.7", "title": "Code Tracing", "intro": "Tracing means reading code one line at a time and keeping track of what each variable holds.", "guess": "a = 5\nb = a\na = 9\nprint(b)", "ans": "5. b was filled before a changed.", "tasks": [["Change one number so this prints 8.", "x = 3\nx = x + 1\nprint(x)", "It should print 8."], ["Change the last line so it prints dog.", "a = \"cat\"\nb = \"dog\"\nprint(a)", "It should print dog."]]}, {"id": "1.8", "title": "Variables Practice", "intro": "Variables can work together.\ncoins = 2\nprint(coins + coins)", "guess": "n = 3\nprint(\"n\", n)", "ans": "n 3. Quotes show the letter, no quotes shows the value.", "tasks": [["Make variables first and last, then print both.", "", "Create first and last, then print them."], ["Set apples to 4 and more to 3. Add them into total and print total.", "", "total should be apples + more."]]}, {"id": "1.9", "title": "Summary", "intro": "You can print, write comments, use variables and trace code. Time to put them together!", "guess": "hero = \"Max\"\nprint(\"Go\", hero)", "ans": "Go Max", "tasks": [["Store your name in a variable called name and print a greeting with it.", "", "Use name inside print, without quotes."], ["About Me: use 2 or more variables, print 4 or more lines, and add a comment.", "", "2 variables, 4 lines, 1 comment."]]}, {"id": "3.3", "title": "String Operators", "intro": "Text in quotes is called a string. + glues strings together and * repeats one. Use double quotes if the text has an apostrophe.", "guess": "print(\"ha\" * 3)", "ans": "hahaha", "tasks": [["Print a sentence with an apostrophe.", "", "Use an apostrophe, like in: it's"], ["Use + to join your first name and a silly last name.", "", "Join two strings with +, with a space between."]]}];
-const ids=L.flatMap(l=>[l.id+"-0",l.id+"-1"]), KEY="pyadventure2";
-let done=[], code={}, worker, ready=false, busy=null, timer;
-try{const s=JSON.parse(localStorage.getItem(KEY))||{};done=ids.filter(i=>(s.done||[]).includes(i));for(const i of ids)if(typeof s.code?.[i]=="string")code[i]=s.code[i]}catch{}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({done,code}))}catch{}};
-const el=(tag,text,parent)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
-const $=id=>document.getElementById(id);
-const week=id=>Number(AT[id.split("-")[0]].split("-")[0]);
-function score(){const i=Number($("menu").value)||0,w=week(L[i].id+"-0"),mine=ids.filter(d=>week(d)==w);
-  $("score").textContent=`Week ${w+1}: ${done.filter(d=>mine.includes(d)).length} of ${mine.length} points · Total: ${done.length}`}
-function start(){
-  ready=false; $("status").textContent="Getting Python ready…";
-  worker=new Worker(URL.createObjectURL(new Blob([$("w").textContent],{type:"text/javascript"})));
-  worker.onerror=()=>$("status").textContent="Python did not load. Check the internet, then refresh the page.";
-  worker.onmessage=({data})=>{
-    if(data.ready){ready=true;$("status").textContent="Ready!";return}
-    if(!busy||data.id!==busy.id)return;
-    clearTimeout(timer);
-    busy.out.textContent=data.out+(data.err?"\nPython found a problem: "+data.err:"");
-    busy.msg.textContent=data.ok?"Great job! +1 point":"Not yet. "+busy.tip;
-    if(data.ok&&!done.includes(data.id)){done.push(data.id);save();score()}
-    busy=null;
-  };
-}
-function show(n){
-  const m=$("main"),{id:sec,title,intro,guess,ans,tasks}=L[n];m.textContent="";$("menu").value=n;
-  el("h2",title,m);score();el("p",intro,m).style.whiteSpace="pre-wrap";
-  el("h3","Guess first: what will this print?",m);el("pre",guess,m);
-  const d=el("details","",m);el("summary","Show the answer",d);el("p",ans,d);
-  tasks.forEach(([ask,begin,tip],t)=>{
-    const id=`${sec}-${t}`;el("h3",`Try it ${t+1}: ${ask}`,m);
-    const box=el("textarea","",m);box.rows=6;box.maxLength=2000;box.spellcheck=false;box.value=code[id]??begin;box.setAttribute("aria-label",ask);
-    box.oninput=()=>{code[id]=box.value;save()};
-    const run=el("button","Run and check",m),reset=el("button","Start over",m),msg=el("p","",m),out=el("pre","",m);
-    msg.setAttribute("role","status");
-    reset.onclick=()=>{box.value=begin;delete code[id];save();out.textContent=msg.textContent=""};
-    run.onclick=()=>{
-      if(!ready||busy){msg.textContent="One moment, then try again.";return}
-      busy={id,out,msg,tip};msg.textContent="Running…";worker.postMessage({id,code:box.value});
-      timer=setTimeout(()=>{worker.terminate();busy=null;msg.textContent="That took too long. Is there a loop that never stops?";start()},5000);
-    };
-  });
-}
-const WEEKS=[["Learning to program (1.1)", "Working in the terminal (1.2)"], ["Print statement (1.3)", "Using print (1.4)"], ["Print practice (1.5)", "Variables (1.6)"], ["Code tracing (1.7)", "Variables practice (1.8)"], ["Chapter 1 summary (1.9)", "Whole numbers, decimals and types (2.1–2.3)"], ["Math operators (2.4–2.6)", "Order of operations and math practice (2.7–2.9)"], ["Input (3.1–3.2)", "String operators (3.3)"], ["F-strings and longer statements (3.4–3.7)", "Booleans (4.1–4.3)"], ["Comparing values (4.4–4.5)", "If and if-else (4.6–4.7)"], ["Testing and chaining choices (4.8–4.11)", "Nesting choices and practice (4.12–4.16)"], ["While loops (5.1–5.2)", "For loops (5.3)"], ["Input, testing and loop practice (5.4–5.7)", "Nested loops (5.8–5.13)"], ["Function basics (6.1–6.3)", "Parameters and return (6.4–6.5)"], ["Functions practice (6.6–6.8)", "Lists (7.1–7.2)"], ["Using lists (7.3–7.6)", "Lists practice (7.7–7.9)"], ["Dictionaries (8.1–8.2)", "Using dictionaries (8.3–8.7)"], ["Tic-tac-toe: the board", "Tic-tac-toe: moves"], ["Tic-tac-toe: turns and wins", "Tic-tac-toe: ties and finish"]], AT={"1.1": "0-0", "1.2": "0-1", "1.3": "1-0", "1.4": "1-1", "1.5": "2-0", "1.6": "2-1", "1.7": "3-0", "1.8": "3-1", "1.9": "4-0", "3.3": "6-1"};
-WEEKS.forEach((pair,w)=>{
-  const group=document.createElement("optgroup");group.label=`Week ${w+1}`;$("menu").append(group);
-  pair.forEach((name,s)=>{
-    const i=L.findIndex(x=>AT[x.id]===`${w}-${s}`),o=el("option",`Week ${w+1}, Lesson ${s+1}: ${name}`,group);
-    if(i<0){o.disabled=true;o.textContent+=" (coming soon)"}else o.value=i;
-  });
-});
-$("menu").onchange=()=>show(Number($("menu").value));
-start();show(0);
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Safety rule: the page may only load its own files and Python (Pyodide). -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'none';
+    script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/pyodide/v0.27.7/;
+    worker-src blob:;
+    connect-src https://cdn.jsdelivr.net/pyodide/v0.27.7/;
+    style-src 'self';
+    base-uri 'none';
+    form-action 'none'">
+  <title>Coding Lessons</title>
+  <link rel="stylesheet" href="CodingLessons.css">
+</head>
+<body>
+  <h1>Coding Lessons</h1>
+  <p id="score"></p>
+  <label for="menu">Pick a lesson:</label>
+  <select id="menu"></select>
+  <p id="status"></p>
+  <main id="lesson"></main>
+
+  <script src="lessons.js"></script>
+  <script src="python-runner.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

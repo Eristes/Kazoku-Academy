@@ -1,0 +1,194 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net/pyodide/v0.27.7/; worker-src blob:; connect-src https://cdn.jsdelivr.net/pyodide/v0.27.7/; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Coding Lessons</title>
+<style>
+:root{color-scheme:light dark}body{font:18px/1.5 system-ui,sans-serif;max-width:44rem;margin:auto;padding:1rem}
+textarea,pre{width:100%;box-sizing:border-box;font:16px/1.4 monospace;border:1px solid #888;border-radius:6px;padding:.6rem}
+pre{white-space:pre-wrap;min-height:1.4em}button{font:inherit;padding:.3rem .9rem;margin:0 .4rem .4rem 0}
+select{font:inherit;max-width:100%;padding:.3rem}
+</style></head><body>
+<h1>Coding Lessons</h1><p id="score"></p><nav><label for="menu">Pick a lesson: </label><select id="menu"></select></nav><p id="status">Getting Python ready…</p><main id="main"></main>
+<script id="w" type="text/plain">
+importScripts("https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js");
+const HARNESS = `
+import io, ast, tokenize, contextlib
+def _run(src, I):
+    class Out(io.StringIO):
+        def write(self, s):
+            if self.tell() > 4000: raise RuntimeError("Too much printing")
+            return super().write(s)
+    out, err = Out(), ""
+    feed = iter(I)
+    def ask(q=""):
+        a = next(feed, None)
+        if a is None: raise EOFError("Add more answers in the answer box")
+        out.write(str(q) + a + "\\n")
+        return a
+    try:
+        with contextlib.redirect_stdout(out): exec(src, {"input": ask})
+    except BaseException as e: err = type(e).__name__ + ": " + str(e)
+    return out.getvalue(), err
+def _ok(t, s, o, I):
+    l = [x for x in o.splitlines() if x.strip()]
+    w = "".join(c for c in o.lower() if c.isalnum() or c.isspace()).split()
+    note = any(k.type == tokenize.COMMENT and k.string.strip("# ") for k in tokenize.generate_tokens(io.StringIO(s).readline))
+    nodes = list(ast.walk(ast.parse(s)))
+    has = lambda *k: any(type(n).__name__ in k for n in nodes)
+    fn = [n.name for n in nodes if isinstance(n, ast.FunctionDef)]
+    calls = [n for n in nodes if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "print"]
+    names = [n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)]
+    used = [n.id for c in calls for n in ast.walk(c) if isinstance(n, ast.Name) and n.id != "print"]
+    add = any(isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add) for n in nodes)
+    if t == "1.1-0": return bool(w==["hello","world"])
+    if t == "1.1-1": return bool(len(l)>=3)
+    if t == "1.2-0": return bool(w==["ready","set","go"] and len(l)==3)
+    if t == "1.2-1": return bool(w==["run","me"])
+    if t == "1.3-0": return bool(len(l)>=1 and calls)
+    if t == "1.3-1": return bool(len(set(l))>=2)
+    if t == "1.4-0": return bool(any(len(c.args)>1 for c in calls))
+    if t == "1.4-1": return bool(w==["12"] and add)
+    if t == "1.5-0": return bool(note and len(l)>=1)
+    if t == "1.5-1": return bool(note and len(l)>=5)
+    if t == "1.6-0": return bool("pet" in names and "pet" in used and len(l)>=1)
+    if t == "1.6-1": return bool(names.count("age")>=2 and w==["11"] and "age" in used)
+    if t == "1.7-0": return bool(w==["8"] and "x" in used)
+    if t == "1.7-1": return bool(w==["dog"])
+    if t == "1.8-0": return bool({"first","last"}<=set(used) and len(w)>=2)
+    if t == "1.8-1": return bool({"apples","more","total"}<=set(names) and add and w==["7"])
+    if t == "1.9-0": return bool("name" in used and len(w)>=2)
+    if t == "1.9-1": return bool(note and len(set(names))>=2 and used and len(l)>=4)
+    if t == "3.3-0": return bool("'" in o or "\\u2019" in o)
+    if t == "3.3-1": return bool(add and len(w)>=2)
+    if t == "w5b-0": return bool(any("." in x for x in w+l) and len(l)>=2)
+    if t == "w5b-1": return bool("int" in o)
+    if t == "w6a-0": return bool("42" in w and has("Mult"))
+    if t == "w6a-1": return bool("2" in w and has("Mod"))
+    if t == "w6b-0": return bool(w==["20"] and has("Mult"))
+    if t == "w6b-1": return bool(w==["19"] and has("Mult") and has("Sub"))
+    if t == "w7a-0": return bool(has("Call") and I[0] in o.splitlines()[-1])
+    if t == "w7a-1": return bool(str(int(I[0])*2) in o.splitlines()[-1].split())
+    if t == "w8a-0": return bool(has("JoinedStr") and len(w)>=1)
+    if t == "w8a-1": return bool(has("JoinedStr") and add)
+    if t == "w8b-0": return bool("true" in w and has("And","Or","Not"))
+    if t == "w8b-1": return bool("false" in w and has("And","Or","Not"))
+    if t == "w9a-0": return bool(w==["true"] and has("Compare"))
+    if t == "w9a-1": return bool(w==["false"] and has("Eq") and "pet" in names)
+    if t == "w9b-0": return bool(has("If") and w==["big"])
+    if t == "w9b-1": return bool(has("If") and w[-1]==("open" if I[0]=="cat" else "locked") and "open" in s and "locked" in s)
+    if t == "w10a-0": return bool(w==["silver"] and "gold" in s and "bronze" in s and "elif" in s)
+    if t == "w10a-1": return bool("elif" in s and w[-1]==("positive" if int(I[0])>0 else "negative" if int(I[0])<0 else "zero"))
+    if t == "w10b-0": return bool(sum(type(n).__name__=="If" for n in nodes)>=2 and w==["swim"])
+    if t == "w10b-1": return bool(sum(type(n).__name__=="If" for n in nodes)>=2 and w==["shop","toy"])
+    if t == "w11a-0": return bool(has("While") and w==list("12345"))
+    if t == "w11a-1": return bool(has("While") and w==["3","2","1","go"])
+    if t == "w11b-0": return bool(has("For") and w==["hi"]*4)
+    if t == "w11b-1": return bool(has("For") and w==[str(i) for i in range(1,11)])
+    if t == "w12a-0": return bool(has("While") and w[-1]=="done" and o.count("?")>=len(I))
+    if t == "w12a-1": return bool(has("While") and w[-1]=="win" and o.count("?")>=len(I))
+    if t == "w12b-0": return bool(sum(type(n).__name__=="For" for n in nodes)>=2 and o.count("*")==6)
+    if t == "w12b-1": return bool(sum(type(n).__name__=="For" for n in nodes)>=2 and ["".join(x.split()) for x in l]==["###"]*3)
+    if t == "w13a-0": return bool(fn and w==["hello"]*2)
+    if t == "w13a-1": return bool("main" in fn and w==["start"])
+    if t == "w13b-0": return bool("add" in fn and has("Return") and w==["5"])
+    if t == "w13b-1": return bool("square" in fn and has("Return") and w==["36"])
+    if t == "w14a-0": return bool("greet" in fn and len(set(l))>=2)
+    if t == "w14a-1": return bool("double" in fn and has("For") and w==["2","4","6"])
+    if t == "w14b-0": return bool(has("List") and has("Subscript") and len(l)==1)
+    if t == "w14b-1": return bool("append" in s and w==["3"])
+    if t == "w15a-0": return bool(has("For") and has("List") and len(l)==3)
+    if t == "w15a-1": return bool(w==["roc"] and has("Slice"))
+    if t == "w15b-0": return bool(has("For") and has("List") and w==["15"])
+    if t == "w15b-1": return bool("total" in fn and has("Return") and w==["10"])
+    if t == "w16a-0": return bool(has("Dict") and has("Subscript") and w==["10"])
+    if t == "w16a-1": return bool(has("Dict") and has("Subscript") and w==["2"])
+    if t == "w16b-0": return bool(has("Dict") and has("For") and len(l)==2)
+    if t == "w16b-1": return bool("show" in fn and has("Dict") and len(l)==1)
+    if t == "w17a-0": return bool(has("List") and "".join(w)=="123456789" and len(l)==3)
+    if t == "w17a-1": return bool("".join(w)=="1234x6789" and len(l)==3)
+    if t == "w17b-0": return bool("".join(w[-9:])=="".join("x" if str(i)==I[0] else str(i) for i in range(1,10)))
+    if t == "w17b-1": return bool("".join(w[-9:])=="".join("x" if str(i)==I[0] else "o" if str(i)==I[1] else str(i) for i in range(1,10)))
+    if t == "w18a-0": return bool(has("For","While") and w==["x","o","x","o"])
+    if t == "w18a-1": return bool("win" in fn and has("Return") and w==["true","false"])
+    if t == "w18b-0": return bool("x wins" in o.lower() if I==["1","4","2","5","3"] else "wins" in o or "tie" in o.lower())
+    if t == "w18b-1": return bool("tie" in w and "wins" not in w and has("For","While"))
+    if t == "m1-0": return bool(w==["hello","world"])
+    if t == "m1-1": return bool(w==["run","me"])
+    if t == "m2-0": return bool(any(len(c.args)>1 for c in calls))
+    if t == "m2-1": return bool(w==["12"] and add)
+    if t == "m3-0": return bool(w==["8"] and "x" in used)
+    if t == "m3-1": return bool({"apples","more","total"}<=set(names) and add and w==["7"])
+    if t == "p1-0": return bool(has("For","While") and w==["2","4","6","8","10"])
+    if t == "p1-1": return bool(has("For","While") and w==["10"])
+    if t == "p2-0": return bool(has("For","While") and [x.strip() for x in l]==["#","##","###"])
+    if t == "p2-1": return bool(sum(type(n).__name__=="For" for n in nodes)>=2 and w==list("11122122"))
+    if t == "p3-0": return bool(w==["true"] and has("Compare") and has("Subscript"))
+    if t == "p3-1": return bool("win" in fn and has("Return") and w==["true"])
+def grade(t, s, typed):
+    I = typed.split()
+    o, e = _run(s, I)
+    return [o, e, not e and _ok(t, s, o, I)]
+`;
+const ready = loadPyodide().then(p => { p.runPython(HARNESS); postMessage({ready:true}); return p; });
+onmessage = async e => {
+  const p = await ready, g = p.globals.get("grade"), r = g(e.data.id, e.data.code, e.data.typed);
+  const [out, err, ok] = r.toJs(); r.destroy(); g.destroy();
+  postMessage({id:e.data.id, out, err, ok});
+};
+</script>
+<script>
+const L=[{"id": "m1", "title": "Code and the terminal", "intro": "Code is a list of instructions for a computer. It follows them exactly, from top to bottom. print shows words on the screen.\n\nA terminal is a window where you type commands and read what the computer says back. On a computer, the command python3 game.py runs a code file. Here, the button runs your code and the box under it shows the result.", "guess": "print(\"2\")\nprint(\"1\")", "ans": "2, then 1. Lines run in order.", "tasks": [["Make the computer say: Hello, world!", "", "Print exactly: Hello, world!"], ["Fix the bug (a mistake in code).", "print(\"Run me)", "It should say: Run me"]]}, {"id": "m2", "title": "Printing", "intro": "A print statement is the word print, then brackets. Words go inside quotes.\n\nA comma lets print show several things, with spaces between them. Python can do math too.", "guess": "print(\"Cats:\", 2 + 1)", "ans": "Cats: 3", "tasks": [["Use one print with a comma to show a word and a number.", "", "Put a comma between two things inside print."], ["Let Python add 7 and 5 and print the answer.", "", "Use + inside print, with no quotes."]]}, {"id": "1.5", "title": "Print Practice", "intro": "A line starting with # is a comment: a note for people. Python skips it. * repeats text.", "guess": "# a line\nprint(\"-\" * 5)", "ans": "----- (the comment does not show).", "tasks": [["Write a comment, then print something.", "", "You need a comment and a print."], ["Make a silly sign with at least 5 lines and a comment.", "", "Use at least 5 lines and a comment."]]}, {"id": "1.6", "title": "Variables", "intro": "A variable is a name that holds something, like a labeled box.\ncolor = \"blue\"\nprint(color)", "guess": "x = 1\nx = 2\nprint(x)", "ans": "2. The newest value replaces the old one.", "tasks": [["Make a variable called pet, then print it.", "", "Use pet = ... and then print(pet)"], ["Set age to 10, change it to 11, then print age.", "", "Give age a value twice, then print(age)."]]}, {"id": "m3", "title": "Tracing variables", "intro": "Tracing means reading code one line at a time and keeping track of what each variable holds.\n\nVariables can work together.\ncoins = 2\nprint(coins + coins)", "guess": "n = 3\nprint(\"n\", n)", "ans": "n 3. Quotes show the letter, no quotes shows the value.", "tasks": [["Change one number so this prints 8.", "x = 3\nx = x + 1\nprint(x)", "It should print 8."], ["Set apples to 4 and more to 3. Add them into total and print total.", "", "total should be apples + more."]]}, {"id": "1.9", "title": "Summary", "intro": "You can print, write comments, use variables and trace code. Time to put them together!", "guess": "hero = \"Max\"\nprint(\"Go\", hero)", "ans": "Go Max", "tasks": [["Store your name in a variable called name and print a greeting with it.", "", "Use name inside print, without quotes."], ["About Me: use 2 or more variables, print 4 or more lines, and add a comment.", "", "2 variables, 4 lines, 1 comment."]]}, {"id": "w5b", "title": "Numbers and types", "intro": "Whole numbers are called integers (int). Numbers with a decimal point are floats. type() tells you which.", "guess": "print(type(2.5))", "ans": "<class 'float'>: it has a decimal point.", "tasks": [["Print one whole number and one decimal number.", "", "Print one whole number and one decimal number.", ""], ["Use print(type(...)) on a whole number.", "", "Use print(type(...)) on a whole number.", ""]]}, {"id": "w6a", "title": "Math operators", "intro": "+ add, - subtract, * times, / divide. // divides and drops the leftover. % gives the leftover.", "guess": "print(7 % 3)", "ans": "1. 3 fits twice with 1 left.", "tasks": [["Use * to print 6 times 7.", "", "Use * to print 6 times 7.", ""], ["Use % to print the leftover of 17 split by 5.", "", "Use % to print the leftover of 17 split by 5.", ""]]}, {"id": "w6b", "title": "Order of operations", "intro": "Python does brackets first, then * and /, then + and -.", "guess": "print(2 + 3 * 4)", "ans": "14. The times happens first.", "tasks": [["Use brackets to add 2 and 3, then times by 4.", "", "Use brackets to add 2 and 3, then times by 4.", ""], ["3 packs have 8 cards. You give away 5. Use math to print how many are left.", "", "3 packs have 8 cards. You give away 5. Use math to print how many are left.", ""]]}, {"id": "w7a", "title": "Input", "intro": "input() waits for an answer. Here, type the answers in the small box first. Answers are text; int() turns one into a number.", "guess": "x = \"4\"\nprint(x + x)", "ans": "44. Text gets joined.", "tasks": [["Ask for a name with input, then print it.", "", "Ask for a name with input, then print it.", "Sam"], ["Ask for a number and print it doubled.", "", "Ask for a number and print it doubled.", "6"]]}, {"id": "3.3", "title": "String Operators", "intro": "Text in quotes is called a string. + glues strings together and * repeats one. Use double quotes if the text has an apostrophe.", "guess": "print(\"ha\" * 3)", "ans": "hahaha", "tasks": [["Print a sentence with an apostrophe.", "", "Use an apostrophe, like in: it's"], ["Use + to join your first name and a silly last name.", "", "Join two strings with +, with a space between."]]}, {"id": "w8a", "title": "F-strings", "intro": "Put f before the quotes, then a variable inside { } shows its value.", "guess": "n = 2\nprint(f\"I have {n} cats\")", "ans": "I have 2 cats", "tasks": [["Make a variable and show it with an f-string.", "", "Make a variable and show it with an f-string.", ""], ["Make a and b numbers. Use one f-string to show their total.", "", "Make a and b numbers. Use one f-string to show their total.", ""]]}, {"id": "w8b", "title": "Booleans", "intro": "A boolean is True or False. and needs both true, or needs one, not flips it.", "guess": "print(True and False)", "ans": "False. and needs both.", "tasks": [["Use and, or, or not to print True.", "", "Use and, or, or not to print True.", ""], ["Use and, or, or not to print False.", "", "Use and, or, or not to print False.", ""]]}, {"id": "w9a", "title": "Comparing values", "intro": "== equal, != not equal, > bigger, < smaller. The answer is True or False.", "guess": "print(5 > 9)", "ans": "False", "tasks": [["Compare two numbers so it prints True.", "", "Compare two numbers so it prints True.", ""], ["Make a variable pet = \"dog\" and print whether it equals \"cat\".", "", "Make a variable pet = \"dog\" and print whether it equals \"cat\".", ""]]}, {"id": "w9b", "title": "If and else", "intro": "if runs the pushed-in lines only when something is true. else runs otherwise. End those lines with a colon.", "guess": "if 2 > 5:\n    print(\"A\")\nelse:\n    print(\"B\")", "ans": "B", "tasks": [["Make age = 10. If age is over 8, print \"big\".", "", "Make age = 10. If age is over 8, print \"big\".", ""], ["Ask for a password. Print \"open\" if it is \"cat\", else \"locked\".", "", "Ask for a password. Print \"open\" if it is \"cat\", else \"locked\".", "dog"]]}, {"id": "w10a", "title": "Chaining choices", "intro": "elif means else if. Python picks the first true branch. Try different values to test every path.", "guess": "n = 5\nif n > 9:\n    print(\"A\")\nelif n > 3:\n    print(\"B\")\nelse:\n    print(\"C\")", "ans": "B", "tasks": [["Make score = 7. Use if, elif, else to print \"gold\" (over 8), \"silver\" (over 5) or \"bronze\".", "", "Make score = 7. Use if, elif, else to print \"gold\" (over 8), \"silver\" (over 5) or \"bronze\".", ""], ["Ask for a number. Print \"positive\", \"negative\" or \"zero\".", "", "Ask for a number. Print \"positive\", \"negative\" or \"zero\".", "-3"]]}, {"id": "w10b", "title": "Nesting choices", "intro": "An if can sit inside another if. Push it in one more step.", "guess": "if True:\n    if False:\n        print(\"A\")\n    print(\"B\")", "ans": "B only.", "tasks": [["Make sunny = True and warm = True. Use an if inside an if to print \"swim\".", "", "Make sunny = True and warm = True. Use an if inside an if to print \"swim\".", ""], ["Make coins = 5. If coins is over 0, print \"shop\". Inside, if coins is over 3, also print \"toy\".", "", "Make coins = 5. If coins is over 0, print \"shop\". Inside, if coins is over 3, also print \"toy\".", ""]]}, {"id": "w11a", "title": "While loops", "intro": "A while loop repeats as long as something is true. Change the value or it never stops.", "guess": "n = 2\nwhile n > 0:\n    print(n)\n    n = n - 1", "ans": "2 then 1", "tasks": [["Count from 1 to 5 with while.", "", "Count from 1 to 5 with while.", ""], ["Count down from 3 to 1, then print Go.", "", "Count down from 3 to 1, then print Go.", ""]]}, {"id": "w11b", "title": "For loops", "intro": "for repeats once for each item. range(3) gives 0, 1, 2.", "guess": "for i in range(3):\n    print(i)", "ans": "0, 1, 2", "tasks": [["Use for to print Hi 4 times.", "", "Use for to print Hi 4 times.", ""], ["Use for to print 1 to 10.", "", "Use for to print 1 to 10.", ""]]}, {"id": "p1", "title": "Loop practice", "intro": "Use for when you know how many times. A variable can keep a running total as the loop goes.", "guess": "t = 0\nfor i in range(3):\n    t = t + 2\nprint(t)", "ans": "6", "tasks": [["Use a loop to print 2, 4, 6, 8, 10.", "", "Use a loop to print 2, 4, 6, 8, 10.", ""], ["Use a loop to add the numbers 1 to 4 and print the total.", "", "Use a loop to add the numbers 1 to 4 and print the total.", ""]]}, {"id": "w12a", "title": "Loops with input", "intro": "A loop can keep asking until it gets the right answer. Test with wrong answers first.", "guess": "n = 0\nwhile n < 3:\n    n = n + 2\nprint(n)", "ans": "4", "tasks": [["Keep asking until the answer is \"yes\", then print \"done\".", "", "Keep asking until the answer is \"yes\", then print \"done\".", "no\nyes"], ["Secret number is 7. Ask until it is guessed, then print win.", "", "Secret number is 7. Ask until it is guessed, then print win.", "3\n7"]]}, {"id": "w12b", "title": "Nested loops", "intro": "A loop inside a loop runs fully each time round.", "guess": "for a in range(2):\n    for b in range(2):\n        print(\"*\")", "ans": "4 stars", "tasks": [["Use two loops to print 6 stars.", "", "Use two loops to print 6 stars.", ""], ["Use two loops to print a 3 by 3 square of #.", "", "Use two loops to print a 3 by 3 square of #.", ""]]}, {"id": "p2", "title": "Nested loop practice", "intro": "The outside loop picks the row. The inside loop does the work for that row.", "guess": "for r in range(1, 3):\n    print(\"*\" * r)", "ans": "* then **", "tasks": [["Use a loop to make a triangle of # with 1, 2 and 3 in the rows.", "", "Use a loop to make a triangle of # with 1, 2 and 3 in the rows.", ""], ["Use two loops to print 1 1, 1 2, 2 1, 2 2 on separate lines.", "", "Use two loops to print 1 1, 1 2, 2 1, 2 2 on separate lines.", ""]]}, {"id": "w13a", "title": "Function basics", "intro": "def makes your own command, called a function. It runs when you call its name with ().", "guess": "def hi():\n    print(\"yo\")\nhi()\nhi()", "ans": "yo twice", "tasks": [["Make a function that prints Hello, and call it 2 times.", "", "Make a function that prints Hello, and call it 2 times.", ""], ["Make a function called main that prints Start, then call it.", "", "Make a function called main that prints Start, then call it.", ""]]}, {"id": "w13b", "title": "Parameters and return", "intro": "A function can take values in and hand an answer back with return.", "guess": "def d(n):\n    return n * 2\nprint(d(4))", "ans": "8", "tasks": [["Make add(a, b) that returns the total. Print add(2, 3).", "", "Make add(a, b) that returns the total. Print add(2, 3).", ""], ["Make square(n) that returns n times n. Print square(6).", "", "Make square(n) that returns n times n. Print square(6).", ""]]}, {"id": "w14a", "title": "Functions practice", "intro": "Small functions can be reused inside loops.", "guess": "def f(x):\n    return x + \"!\"\nprint(f(\"hi\"))", "ans": "hi!", "tasks": [["Make greet(name) and call it with two names.", "", "Make greet(name) and call it with two names.", ""], ["Make double(n) with return. Use a for loop to print double of 1, 2 and 3.", "", "Make double(n) with return. Use a for loop to print double of 1, 2 and 3.", ""]]}, {"id": "w14b", "title": "Lists", "intro": "A list holds many things in order. Counting starts at 0. append adds to the end.", "guess": "a = [\"x\",\"y\"]\nprint(a[1])", "ans": "y", "tasks": [["Make a list of 3 foods and print the first one.", "", "Make a list of 3 foods and print the first one.", ""], ["Make a list with 2 items, append one, then print len of the list.", "", "Make a list with 2 items, append one, then print len of the list.", ""]]}, {"id": "w15a", "title": "Using lists", "intro": "Loop over a list, pass it to a function, or slice part of it with [start:end]. Text can be sliced too.", "guess": "print(\"python\"[0:2])", "ans": "py", "tasks": [["Loop over a list of 3 pets and print each.", "", "Loop over a list of 3 pets and print each.", ""], ["Make word = \"rocket\" and use a slice to print roc.", "", "Make word = \"rocket\" and use a slice to print roc.", ""]]}, {"id": "w15b", "title": "Lists practice", "intro": "You can total a list with a loop.", "guess": "t = 0\nfor n in [1,2]:\n    t = t + n\nprint(t)", "ans": "3", "tasks": [["Use a loop to add up [4, 5, 6] and print the total.", "", "Use a loop to add up [4, 5, 6] and print the total.", ""], ["Make total(nums) that returns the sum. Print total([2, 8]).", "", "Make total(nums) that returns the sum. Print total([2, 8]).", ""]]}, {"id": "w16a", "title": "Dictionaries", "intro": "A dictionary pairs a key with a value, like a word and its meaning.", "guess": "d = {\"cat\": \"meow\"}\nprint(d[\"cat\"])", "ans": "meow", "tasks": [["Make ages = {\"Sam\": 10} and print Sam's age.", "", "Make ages = {\"Sam\": 10} and print Sam's age.", ""], ["Make a dictionary, add a new key, then print its len.", "", "Make a dictionary, add a new key, then print its len.", ""]]}, {"id": "w16b", "title": "Using dictionaries", "intro": "A for loop goes through the keys. Functions can take dictionaries.", "guess": "for k in {\"a\":1,\"b\":2}:\n    print(k)", "ans": "a then b", "tasks": [["Make a dictionary of 2 pets and sounds. Loop and print each pair.", "", "Make a dictionary of 2 pets and sounds. Loop and print each pair.", ""], ["Make show(d) that prints d[\"name\"]. Call it with a dictionary.", "", "Make show(d) that prints d[\"name\"]. Call it with a dictionary.", ""]]}, {"id": "w17a", "title": "Tic-tac-toe: the board", "intro": "The board is a list of 9 squares. Squares 0 to 2 are the top row.", "guess": "b = [\"X\",\"O\",\"X\"]\nprint(b[1])", "ans": "O", "tasks": [["Make b, a list of \"1\" to \"9\", and print it as 3 rows.", "", "Make b, a list of \"1\" to \"9\", and print it as 3 rows.", ""], ["Make b again, put X in the middle (b[4]) and print 3 rows.", "", "Make b again, put X in the middle (b[4]) and print 3 rows.", ""]]}, {"id": "w17b", "title": "Tic-tac-toe: moves", "intro": "Players type 1 to 9. Lists start at 0, so take away 1.", "guess": "move = 5\nprint(move - 1)", "ans": "4", "tasks": [["Ask for a square, put X there, print the board as 3 rows.", "", "Ask for a square, put X there, print the board as 3 rows.", "5"], ["Ask for two squares: put X in the first, O in the second. Print the board as a list.", "", "Ask for two squares: put X in the first, O in the second. Print the board as a list.", "1\n2"]]}, {"id": "w18a", "title": "Tic-tac-toe: turns and wins", "intro": "Swap players after each turn. A win is three the same in a line.", "guess": "p = \"X\"\np = \"O\" if p == \"X\" else \"X\"\nprint(p)", "ans": "O", "tasks": [["Start with p = \"X\". Loop 4 times, printing p and then swapping.", "", "Start with p = \"X\". Loop 4 times, printing p and then swapping.", ""], ["Make win(b) that returns True if the top row matches. Print win([\"X\",\"X\",\"X\"]) and win([\"X\",\"O\",\"X\"]).", "", "Make win(b) that returns True if the top row matches. Print win([\"X\",\"X\",\"X\"]) and win([\"X\",\"O\",\"X\"]).", ""]]}, {"id": "p3", "title": "Tic-tac-toe: checking lines", "intro": "There are 8 ways to win: 3 rows, 3 columns and 2 corner-to-corner lines. Squares are numbered 0 to 8.", "guess": "b = [\"X\",\"O\",\"O\",\"X\",\"O\",\"O\",\"X\",\"O\",\"X\"]\nprint(b[0] == b[3] == b[6])", "ans": "True: the left column is all X.", "tasks": [["Make b = [\"O\",\"X\",\" \",\" \",\"X\",\" \",\" \",\"X\",\"O\"]. Print whether squares 1, 4 and 7 match.", "", "Make b = [\"O\",\"X\",\" \",\" \",\"X\",\" \",\" \",\"X\",\"O\"]. Print whether squares 1, 4 and 7 match.", ""], ["Make win(b) that checks both corner-to-corner lines. Print win([\"X\",\" \",\" \",\" \",\"X\",\" \",\" \",\" \",\"X\"]).", "", "Make win(b) that checks both corner-to-corner lines. Print win([\"X\",\" \",\" \",\" \",\"X\",\" \",\" \",\" \",\"X\"]).", ""]]}, {"id": "w18b", "title": "Tic-tac-toe: finish the game", "intro": "Put it together: show the board, take turns, check all 8 lines, and call a tie after 9 moves. The answer box holds the moves, one per line.", "guess": "print(len([1,2,3]))", "ans": "3", "tasks": [["Build the game. When someone wins, print \"X wins\" or \"O wins\".", "", "Build the game. When someone wins, print \"X wins\" or \"O wins\".", "1\n4\n2\n5\n3"], ["Play it again with a full board and no winner. Your game should print \"tie\".", "", "Play it again with a full board and no winner. Your game should print \"tie\".", "1\n2\n3\n5\n4\n6\n8\n7\n9"]]}];
+const ids=L.flatMap(l=>[l.id+"-0",l.id+"-1"]), KEY="pyadventure2";
+let done=[], code={}, worker, ready=false, busy=null, timer;
+try{const s=JSON.parse(localStorage.getItem(KEY))||{};done=ids.filter(i=>(s.done||[]).includes(i));for(const i of ids)if(typeof s.code?.[i]=="string")code[i]=s.code[i]}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({done,code}))}catch{}};
+const el=(tag,text,parent)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
+const $=id=>document.getElementById(id);
+const week=id=>Number(AT[id.split("-")[0]].split("-")[0]);
+function score(){const i=Number($("menu").value)||0,w=week(L[i].id+"-0"),mine=ids.filter(d=>week(d)==w);
+  $("score").textContent=`Week ${w+1}: ${done.filter(d=>mine.includes(d)).length} of ${mine.length} points · Total: ${done.length}`}
+function start(){
+  ready=false; $("status").textContent="Getting Python ready…";
+  worker=new Worker(URL.createObjectURL(new Blob([$("w").textContent],{type:"text/javascript"})));
+  worker.onerror=()=>$("status").textContent="Python did not load. Check the internet, then refresh the page.";
+  worker.onmessage=({data})=>{
+    if(data.ready){ready=true;$("status").textContent="Ready!";return}
+    if(!busy||data.id!==busy.id)return;
+    clearTimeout(timer);
+    busy.out.textContent=data.out+(data.err?"\nPython found a problem: "+data.err:"");
+    busy.msg.textContent=data.ok?"Great job! +1 point":"Not yet. "+busy.tip;
+    if(data.ok&&!done.includes(data.id)){done.push(data.id);save();score()}
+    busy=null;
+  };
+}
+function show(n){
+  const m=$("main"),{id:sec,title,intro,guess,ans,tasks}=L[n];m.textContent="";$("menu").value=n;
+  el("h2",title,m);score();el("p",intro,m).style.whiteSpace="pre-wrap";
+  el("h3","Guess first: what will this print?",m);el("pre",guess,m);
+  const d=el("details","",m);el("summary","Show the answer",d);el("p",ans,d);
+  tasks.forEach(([ask,begin,tip,typed],t)=>{
+    const id=`${sec}-${t}`;el("h3",`Try it ${t+1}: ${ask}`,m);
+    const box=el("textarea","",m);box.rows=6;box.maxLength=2000;box.spellcheck=false;box.value=code[id]??begin;box.setAttribute("aria-label",ask);
+    box.oninput=()=>{code[id]=box.value;save()};
+    let ans2;if(typed){el("p","Answers for input, one per line:",m);ans2=el("textarea",typed,m);ans2.rows=3;ans2.maxLength=200}
+    const run=el("button","Run and check",m),reset=el("button","Start over",m),msg=el("p","",m),out=el("pre","",m);
+    msg.setAttribute("role","status");
+    reset.onclick=()=>{box.value=begin;delete code[id];save();out.textContent=msg.textContent=""};
+    run.onclick=()=>{
+      if(!ready||busy){msg.textContent="One moment, then try again.";return}
+      busy={id,out,msg,tip};msg.textContent="Running…";worker.postMessage({id,code:box.value,typed:ans2?ans2.value:""});
+      timer=setTimeout(()=>{worker.terminate();busy=null;msg.textContent="That took too long. Is there a loop that never stops?";start()},5000);
+    };
+  });
+}
+const WEEKS=[["Code and the terminal (1.1–1.2)", "Printing (1.3–1.4)"], ["Print practice (1.5)", "Variables (1.6)"], ["Tracing variables (1.7–1.8)", "Chapter 1 summary (1.9)"], ["Whole numbers, decimals and types (2.1–2.3)", "Math operators (2.4–2.6)"], ["Order of operations and math practice (2.7–2.9)", "Input (3.1–3.2)"], ["String operators (3.3)", "F-strings and longer statements (3.4–3.7)"], ["Booleans (4.1–4.3)", "Comparing values (4.4–4.5)"], ["If and if-else (4.6–4.7)", "Testing and chaining choices (4.8–4.11)"], ["Nesting choices and practice (4.12–4.16)", "While loops (5.1–5.2)"], ["For loops (5.3)", "Loop practice"], ["Input, testing and loop practice (5.4–5.7)", "Nested loops (5.8–5.13)"], ["Nested loop practice", "Function basics (6.1–6.3)"], ["Parameters and return (6.4–6.5)", "Functions practice (6.6–6.8)"], ["Lists (7.1–7.2)", "Using lists (7.3–7.6)"], ["Lists practice (7.7–7.9)", "Dictionaries (8.1–8.2)"], ["Using dictionaries (8.3–8.7)", "Tic-tac-toe: the board"], ["Tic-tac-toe: moves", "Tic-tac-toe: turns and wins"], ["Tic-tac-toe: checking lines", "Tic-tac-toe: ties and finish"]], AT={"m1": "0-0", "m2": "0-1", "1.5": "1-0", "1.6": "1-1", "m3": "2-0", "1.9": "2-1", "w5b": "3-0", "w6a": "3-1", "w6b": "4-0", "w7a": "4-1", "3.3": "5-0", "w8a": "5-1", "w8b": "6-0", "w9a": "6-1", "w9b": "7-0", "w10a": "7-1", "w10b": "8-0", "w11a": "8-1", "w11b": "9-0", "p1": "9-1", "w12a": "10-0", "w12b": "10-1", "p2": "11-0", "w13a": "11-1", "w13b": "12-0", "w14a": "12-1", "w14b": "13-0", "w15a": "13-1", "w15b": "14-0", "w16a": "14-1", "w16b": "15-0", "w17a": "15-1", "w17b": "16-0", "w18a": "16-1", "p3": "17-0", "w18b": "17-1"};
+WEEKS.forEach((pair,w)=>{
+  const group=document.createElement("optgroup");group.label=`Week ${w+1}`;$("menu").append(group);
+  pair.forEach((name,s)=>{
+    const i=L.findIndex(x=>AT[x.id]===`${w}-${s}`),o=el("option",`Week ${w+1}, Lesson ${s+1}: ${name}`,group);
+    if(i<0){o.disabled=true;o.textContent+=" (coming soon)"}else o.value=i;
+  });
+});
+$("menu").onchange=()=>show(Number($("menu").value));
+start();show(0);
+</script></body></html>
